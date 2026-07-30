@@ -151,6 +151,12 @@ func (b *addonWorksBuilder) isPreDeleteHookObject(obj runtime.Object) (bool, *wo
 				Type: workapiv1.WellKnownStatusType,
 			},
 		},
+		ConditionRules: []workapiv1.ConditionRule{
+			{
+				Condition: workapiv1.ManifestComplete,
+				Type:      workapiv1.WellKnownConditionsType,
+			},
+		},
 	}
 }
 func newAddonWorksBuilder(hostedModeEnabled bool, workBuilder *workbuilder.WorkBuilder) *addonWorksBuilder {

@@ -253,6 +253,12 @@ func TestDefaultHookReconcile(t *testing.T) {
 									Type: workapiv1.WellKnownStatusType,
 								},
 							},
+							ConditionRules: []workapiv1.ConditionRule{
+								{
+									Condition: workapiv1.ManifestComplete,
+									Type:      workapiv1.WellKnownConditionsType,
+								},
+							},
 						},
 					}
 					work.Status.Conditions = []metav1.Condition{
@@ -332,6 +338,12 @@ func TestDefaultHookReconcile(t *testing.T) {
 							FeedbackRules: []workapiv1.FeedbackRule{
 								{
 									Type: workapiv1.WellKnownStatusType,
+								},
+							},
+							ConditionRules: []workapiv1.ConditionRule{
+								{
+									Condition: workapiv1.ManifestComplete,
+									Type:      workapiv1.WellKnownConditionsType,
 								},
 							},
 						},
