@@ -3,6 +3,7 @@ package agentdeploy
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -120,15 +121,19 @@ func (s *hostedHookSyncer) sync(ctx context.Context,
 			Reason:  "HookManifestIsCompleted",
 			Message: fmt.Sprintf("hook manifestWork %v is completed.", hookWork.Name),
 		})
-	} else {
-		meta.SetStatusCondition(&addon.Status.Conditions, metav1.Condition{
-			Type:    addonapiv1beta1.ManagedClusterAddOnHookManifestCompleted,
-			Status:  metav1.ConditionFalse,
-			Reason:  "HookManifestIsNotCompleted",
-			Message: fmt.Sprintf("hook manifestWork %v is not completed.", hookWork.Name),
-		})
+
+		return addon, nil
 	}
 
+	meta.SetStatusCondition(&addon.Status.Conditions, metav1.Condition{
+		Type:    addonapiv1beta1.ManagedClusterAddOnHookManifestCompleted,
+		Status:  metav1.ConditionFalse,
+		Reason:  "HookManifestIsNotCompleted",
+		Message: fmt.Sprintf("hook manifestWork %v is not completed.", hookWork.Name),
+	})
+
+	key := fmt.Sprintf("%s/%s", addon.Namespace, addon.Name)
+	syncCtx.Queue().AddAfter(key, 30*time.Second)
 	return addon, nil
 }
 

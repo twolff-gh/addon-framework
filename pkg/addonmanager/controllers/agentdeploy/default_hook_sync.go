@@ -3,6 +3,7 @@ package agentdeploy
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -72,5 +73,7 @@ func (s *defaultHookSyncer) sync(ctx context.Context,
 		Message: fmt.Sprintf("hook manifestWork %v is not completed.", hookWork.Name),
 	})
 
+	key := fmt.Sprintf("%s/%s", addon.Namespace, addon.Name)
+	syncCtx.Queue().AddAfter(key, 30*time.Second)
 	return addon, nil
 }
