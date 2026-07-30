@@ -253,7 +253,11 @@ func TestHostingHookReconcile(t *testing.T) {
 							},
 							FeedbackRules: []workapiv1.FeedbackRule{
 								{
-									Type: workapiv1.WellKnownStatusType,
+									Type: workapiv1.JSONPathsType,
+									JsonPaths: []workapiv1.JsonPath{
+										{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+										{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+									},
 								},
 							},
 						},
@@ -357,7 +361,11 @@ func TestHostingHookReconcile(t *testing.T) {
 							},
 							FeedbackRules: []workapiv1.FeedbackRule{
 								{
-									Type: workapiv1.WellKnownStatusType,
+									Type: workapiv1.JSONPathsType,
+									JsonPaths: []workapiv1.JsonPath{
+										{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+										{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+									},
 								},
 							},
 						},

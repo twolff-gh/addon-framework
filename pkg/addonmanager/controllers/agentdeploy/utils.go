@@ -139,19 +139,35 @@ func (b *addonWorksBuilder) isPreDeleteHookObject(obj runtime.Object) (bool, *wo
 		return false, nil
 	}
 
-	return true, &workapiv1.ManifestConfigOption{
+	manifestConfig := workapiv1.ManifestConfigOption{
 		ResourceIdentifier: workapiv1.ResourceIdentifier{
 			Group:     gvk.Group,
 			Resource:  resource,
 			Name:      accessor.GetName(),
 			Namespace: accessor.GetNamespace(),
 		},
-		FeedbackRules: []workapiv1.FeedbackRule{
+	}
+
+	switch gvk.Kind {
+	case "Job":
+		manifestConfig.FeedbackRules = []workapiv1.FeedbackRule{
+			{
+				Type: workapiv1.JSONPathsType,
+				JsonPaths: []workapiv1.JsonPath{
+					{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+					{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+				},
+			},
+		}
+	default:
+		manifestConfig.FeedbackRules = []workapiv1.FeedbackRule{
 			{
 				Type: workapiv1.WellKnownStatusType,
 			},
-		},
+		}
 	}
+
+	return true, &manifestConfig
 }
 func newAddonWorksBuilder(hostedModeEnabled bool, workBuilder *workbuilder.WorkBuilder) *addonWorksBuilder {
 	return &addonWorksBuilder{
@@ -435,6 +451,12 @@ func hookWorkIsCompleted(hookWork *workapiv1.ManifestWork) bool {
 				return false
 			}
 			if *value.String != "True" {
+				// Check for terminal failure — a failed Job should not block deletion forever
+				failedValue := FindManifestValue(hookWork.Status.ResourceStatus, manifestConfig.ResourceIdentifier, "JobFailed")
+				if failedValue.String != nil && *failedValue.String == "True" {
+					klog.Warningf("hook Job has failed, treating as completed to unblock deletion")
+					return true
+				}
 				return false
 			}
 
@@ -445,6 +467,10 @@ func hookWorkIsCompleted(hookWork *workapiv1.ManifestWork) bool {
 			}
 			if value.String == nil {
 				return false
+			}
+			if *value.String == "Failed" {
+				klog.Warningf("hook Pod has failed, treating as completed to unblock deletion")
+				return true
 			}
 			if *value.String != "Succeeded" {
 				return false

@@ -250,7 +250,11 @@ func TestDefaultHookReconcile(t *testing.T) {
 							},
 							FeedbackRules: []workapiv1.FeedbackRule{
 								{
-									Type: workapiv1.WellKnownStatusType,
+									Type: workapiv1.JSONPathsType,
+									JsonPaths: []workapiv1.JsonPath{
+										{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+										{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+									},
 								},
 							},
 						},
@@ -331,7 +335,11 @@ func TestDefaultHookReconcile(t *testing.T) {
 							},
 							FeedbackRules: []workapiv1.FeedbackRule{
 								{
-									Type: workapiv1.WellKnownStatusType,
+									Type: workapiv1.JSONPathsType,
+									JsonPaths: []workapiv1.JsonPath{
+										{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+										{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+									},
 								},
 							},
 						},
@@ -377,6 +385,207 @@ func TestDefaultHookReconcile(t *testing.T) {
 			validateAddonActions: func(t *testing.T, actions []clienttesting.Action) {
 				// add finalizer
 				addontesting.AssertActions(t, actions, "update")
+			},
+		},
+		{
+			name: "deploy hook manifest for a deleting addon with finalizer, job failed",
+			key:  "cluster1/test",
+			addon: []runtime.Object{
+				addontesting.SetAddonFinalizers(
+					addontesting.SetAddonDeletionTimestamp(
+						addontesting.NewAddonWithConditions("test", "cluster1", registrationAppliedCondition),
+						time.Now()),
+					addonapiv1beta1.AddonPreDeleteHookFinalizer),
+			},
+			cluster: []runtime.Object{addontesting.NewManagedCluster("cluster1")},
+			testaddon: &testAgent{name: "test", objects: []runtime.Object{
+				addontesting.NewUnstructured("v1", "ConfigMap", "default", "test"),
+				addontesting.NewHookJob("test", "default")}},
+			existingWork: []runtime.Object{
+				getDeployWork(),
+				func() *workapiv1.ManifestWork {
+					work := addontesting.NewManifestWork(
+						constants.PreDeleteHookWorkName("test"),
+						"cluster1",
+						addontesting.NewHookJob("test", "default"),
+					)
+					work.SetLabels(map[string]string{addonapiv1beta1.AddonLabelKey: "test"})
+					pTrue := true
+					work.SetOwnerReferences([]metav1.OwnerReference{
+						{
+							APIVersion:         "addon.open-cluster-management.io/v1beta1",
+							Kind:               "ManagedClusterAddOn",
+							Name:               "test",
+							UID:                "",
+							Controller:         &pTrue,
+							BlockOwnerDeletion: &pTrue,
+						},
+					})
+					work.Spec.ManifestConfigs = []workapiv1.ManifestConfigOption{
+						{
+							ResourceIdentifier: workapiv1.ResourceIdentifier{
+								Group:     "batch",
+								Resource:  "jobs",
+								Name:      "test",
+								Namespace: "default",
+							},
+							FeedbackRules: []workapiv1.FeedbackRule{
+								{
+									Type: workapiv1.JSONPathsType,
+									JsonPaths: []workapiv1.JsonPath{
+										{Name: "JobComplete", Path: `.status.conditions[?(@.type=="Complete")].status`},
+										{Name: "JobFailed", Path: `.status.conditions[?(@.type=="Failed")].status`},
+									},
+								},
+							},
+						},
+					}
+					work.Status.Conditions = []metav1.Condition{
+						{
+							Type:   workapiv1.WorkApplied,
+							Status: metav1.ConditionTrue,
+						},
+						{
+							Type:   workapiv1.WorkAvailable,
+							Status: metav1.ConditionTrue,
+						},
+					}
+					work.Status.ResourceStatus = workapiv1.ManifestResourceStatus{
+						Manifests: []workapiv1.ManifestCondition{
+							{
+								ResourceMeta: workapiv1.ManifestResourceMeta{
+									Group:     "batch",
+									Version:   "v1",
+									Resource:  "jobs",
+									Name:      "test",
+									Namespace: "default",
+								},
+								StatusFeedbacks: workapiv1.StatusFeedbackResult{
+									Values: []workapiv1.FeedbackValue{
+										{
+											Name: "JobComplete",
+											Value: workapiv1.FieldValue{
+												Type:   workapiv1.String,
+												String: pointer.String("False"),
+											},
+										},
+										{
+											Name: "JobFailed",
+											Value: workapiv1.FieldValue{
+												Type:   workapiv1.String,
+												String: pointer.String("True"),
+											},
+										},
+									},
+								},
+							},
+						},
+					}
+					return work
+				}(),
+			},
+			validateWorkActions: addontesting.AssertNoActions,
+			validateAddonActions: func(t *testing.T, actions []clienttesting.Action) {
+				addontesting.AssertActions(t, actions, "update")
+				actual := actions[0].(clienttesting.UpdateActionImpl).Object
+				addOn := actual.(*addonapiv1beta1.ManagedClusterAddOn)
+				if addonHasFinalizer(addOn, addonapiv1beta1.AddonPreDeleteHookFinalizer) {
+					t.Errorf("expected no pre delete hook finalizer on managedCluster after job failure.")
+				}
+			},
+		},
+		{
+			name: "deploy hook manifest for a deleting addon with finalizer, pod failed",
+			key:  "cluster1/test",
+			addon: []runtime.Object{
+				addontesting.SetAddonFinalizers(
+					addontesting.SetAddonDeletionTimestamp(
+						addontesting.NewAddonWithConditions("test", "cluster1", registrationAppliedCondition),
+						time.Now()),
+					addonapiv1beta1.AddonPreDeleteHookFinalizer),
+			},
+			cluster: []runtime.Object{addontesting.NewManagedCluster("cluster1")},
+			testaddon: &testAgent{name: "test", objects: []runtime.Object{
+				addontesting.NewUnstructured("v1", "ConfigMap", "default", "test"),
+				addontesting.NewHookPod("test", "default")}},
+			existingWork: []runtime.Object{
+				getDeployWork(),
+				func() *workapiv1.ManifestWork {
+					work := addontesting.NewManifestWork(
+						constants.PreDeleteHookWorkName("test"),
+						"cluster1",
+						addontesting.NewHookPod("test", "default"),
+					)
+					work.SetLabels(map[string]string{addonapiv1beta1.AddonLabelKey: "test"})
+					pTrue := true
+					work.SetOwnerReferences([]metav1.OwnerReference{
+						{
+							APIVersion:         "addon.open-cluster-management.io/v1beta1",
+							Kind:               "ManagedClusterAddOn",
+							Name:               "test",
+							UID:                "",
+							Controller:         &pTrue,
+							BlockOwnerDeletion: &pTrue,
+						},
+					})
+					work.Spec.ManifestConfigs = []workapiv1.ManifestConfigOption{
+						{
+							ResourceIdentifier: workapiv1.ResourceIdentifier{
+								Resource:  "pods",
+								Name:      "test",
+								Namespace: "default",
+							},
+							FeedbackRules: []workapiv1.FeedbackRule{
+								{
+									Type: workapiv1.WellKnownStatusType,
+								},
+							},
+						},
+					}
+					work.Status.Conditions = []metav1.Condition{
+						{
+							Type:   workapiv1.WorkApplied,
+							Status: metav1.ConditionTrue,
+						},
+						{
+							Type:   workapiv1.WorkAvailable,
+							Status: metav1.ConditionTrue,
+						},
+					}
+					work.Status.ResourceStatus = workapiv1.ManifestResourceStatus{
+						Manifests: []workapiv1.ManifestCondition{
+							{
+								ResourceMeta: workapiv1.ManifestResourceMeta{
+									Version:   "v1",
+									Resource:  "pods",
+									Name:      "test",
+									Namespace: "default",
+								},
+								StatusFeedbacks: workapiv1.StatusFeedbackResult{
+									Values: []workapiv1.FeedbackValue{
+										{
+											Name: "PodPhase",
+											Value: workapiv1.FieldValue{
+												Type:   workapiv1.String,
+												String: pointer.String("Failed"),
+											},
+										},
+									},
+								},
+							},
+						},
+					}
+					return work
+				}(),
+			},
+			validateWorkActions: addontesting.AssertNoActions,
+			validateAddonActions: func(t *testing.T, actions []clienttesting.Action) {
+				addontesting.AssertActions(t, actions, "update")
+				actual := actions[0].(clienttesting.UpdateActionImpl).Object
+				addOn := actual.(*addonapiv1beta1.ManagedClusterAddOn)
+				if addonHasFinalizer(addOn, addonapiv1beta1.AddonPreDeleteHookFinalizer) {
+					t.Errorf("expected no pre delete hook finalizer on managedCluster after pod failure.")
+				}
 			},
 		},
 		{

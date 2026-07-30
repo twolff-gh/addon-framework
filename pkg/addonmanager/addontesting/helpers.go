@@ -72,6 +72,12 @@ func NewHookJob(name, namespace string) *unstructured.Unstructured {
 	return job
 }
 
+func NewHookPod(name, namespace string) *unstructured.Unstructured {
+	pod := NewUnstructured("v1", "Pod", namespace, name)
+	pod.SetAnnotations(map[string]string{addonapiv1beta1.AddonPreDeleteHookAnnotationKey: ""})
+	return pod
+}
+
 func NewHostedHookJob(name, namespace string) *unstructured.Unstructured {
 	job := NewUnstructured("batch/v1", "Job", namespace, name)
 	job.SetAnnotations(map[string]string{addonapiv1beta1.AddonPreDeleteHookAnnotationKey: "",
